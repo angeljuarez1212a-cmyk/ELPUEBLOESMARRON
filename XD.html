@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Una galeria muy epechial</title>
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/Draggable.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/Flip.min.js"></script>
+
+  <style>
+    @import url("https://fonts.cdnfonts.com/css/thegoodmonolith");
+
+    @font-face {
+      font-family: "PPNeueMontreal";
+      src: url("https://assets.codepen.io/7558/PPNeueMontreal-Variable.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+    }
+
+    :root {
+      --spacing-base: 1rem;
+      --spacing-md: 1.5rem;
+      --spacing-lg: 2rem;
+      --color-text: #ffffff;
+      --color-text-dim: 0.6;
+      --transition-medium: 0.3s ease;
+      --font-size-base: 14px;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    body {
+      font-family: "PPNeueMontreal", sans-serif;
+      background: #000;
+      overflow: hidden;
+      height: 100vh;
+      cursor: grab;
+    }
+
+    body.dragging {
+      cursor: grabbing;
+    }
+
+    body.zoom-mode {
+      cursor: default;
+    }
+
+    .preloader-overlay {
+      background: #000;
+    }
+
+    .header {
+      position: fixed;
+      left: 0;
+      width: 100vw;
+      padding: 1.5rem;
+      z-index: 10000;
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      column-gap: var(--spacing-base);
+      pointer-events: none;
+      opacity: 0;
+      top: 0;
+    }
+
+    .header > * {
+      pointer-events: auto;
+    }
+
+    .nav-section {
+      grid-column: 1 / span 3;
+    }
+
+    .logo-container {
+      margin-bottom: var(--spacing-md);
+      display: block;
+      width: 3rem;
+      height: 1.5rem;
+      position: relative;
+      cursor: pointer;
+    }
+
+    .logo-circles {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+    .circle {
+      position: absolute;
+      border-radius: 50%;
+      transition: transform var(--transition-medium);
+      width: 1.4rem;
+      height: 1.4rem;
+      background-color: var(--color-text);
+      top: 50%;
+    }
+
+    .circle-1 {
+      left: 0;
+      transform: translate(0, -50%);
+    }
+
+    .circle-2 {
+      left: 0.8rem;
+      transform: translate(0, -50%);
+      mix-blend-mode: exclusion;
+    }
+
+    .logo-container:hover .circle-1 {
+      transform: translate(-0.5rem, -50%);
+    }
+
+    .logo-container:hover .circle-2 {
+      transform: translate(0.5rem, -50%);
+    }
+
+    .viewport {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      z-index: 1;
+      opacity: 0;
+    }
+
+    .canvas-wrapper {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+      isolation: isolate;
+    }
+
+    .grid-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+    .grid-item {
+      position: absolute;
+      width: 320px;
+      height: 320px;
+      background: #000;
+      cursor: pointer;
+      will-change: transform, opacity;
+      z-index: 1;
+      opacity: 1;
+      transition: opacity 0.6s ease;
+    }
+
+    .grid-item.out-of-view {
+      opacity: 0.1;
+    }
+
+    .grid-item.selected {
+      z-index: 2 !important;
+    }
+
+    .grid-item img, .grid-item video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .split-screen-container {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      z-index: 2;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .split-screen-container.active {
+      opacity: 1;
+      pointer-events: all;
+    }
+
+    .fullscreen-overlay-bg {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(0, 0, 0, 0.9); /* Fondo un poquito más oscuro */
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 1;
+      cursor: pointer;
+    }
+
+    /* ESTO HACE QUE LA FOTO NO SEA TAN GIGANTE */
+    .zoom-target {
+      width: 80vw;
+      height: 80vh;
+      max-width: 1200px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1;
+    }
+
+    .split-screen-container.active .zoom-target::before {
+      display: none;
+    }
+
+    /* ESTILOS DE LA NOTITA / DESCRIPCIÓN */
+    .image-title-overlay {
+      position: absolute;
+      bottom: 40px;
+      left: 40px;
+      transform: none;
+      color: white;
+      z-index: 4;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .image-slide-number {
+      position: relative;
+      width: 400px;
+      height: 20px;
+      margin-bottom: 0.5em;
+      clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+      overflow: hidden;
+    }
+
+    .image-slide-number span {
+      position: absolute;
+      top: 0;
+      left: 0;
+      color: white;
+      font-family: "TheGoodMonolith", monospace;
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.5;
+      transform: translateY(0px);
+      will-change: transform;
+      margin: 0;
+      padding: 0;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    .image-slide-title {
+      position: relative;
+      width: 500px;
+      height: 60px;
+      margin-bottom: 1em;
+      clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+      overflow: hidden;
+    }
+
+    .image-slide-title h1 {
+      position: absolute;
+      top: 0;
+      left: 0;
+      color: white;
+      font-family: "PPNeueMontreal", sans-serif;
+      font-size: 48px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      transform: translateY(0px);
+      will-change: transform;
+      margin: 0;
+      padding: 0;
+    }
+
+    .image-slide-description {
+      position: relative;
+      width: 400px;
+      min-height: 80px;
+      clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+      overflow: hidden;
+    }
+
+    .description-line {
+      position: relative;
+      display: block;
+      color: rgba(255, 255, 255, 0.8);
+      font-family: "PPNeueMontreal", sans-serif;
+      font-size: 16px;
+      font-weight: 300;
+      line-height: 1.4;
+      transform: translateY(0px);
+      will-change: transform;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .close-button {
+      position: fixed;
+      top: 50%;
+      right: 20px;
+      width: 64px;
+      height: 64px;
+      background: none;
+      border: none;
+      border-color: transparent;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 5;
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(40px, -50%);
+    }
+
+    .close-button.active {
+      pointer-events: all;
+    }
+
+    .close-button:hover {
+      opacity: 0.7;
+    }
+
+    .close-button svg {
+      width: 64px;
+      height: 64px;
+      transform: rotate(180deg);
+    }
+
+    .scaling-image-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 3;
+      pointer-events: none;
+      will-change: transform;
+      opacity: 1 !important;
+    }
+
+    /* ESTO HACE QUE SE VEA COMPLETA Y NO CORTADA */
+    .scaling-image-overlay img, .scaling-image-overlay video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain; 
+      display: block;
+    }
+
+    .page-vignette-container {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 9998;
+    }
+
+    .page-vignette-extreme {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      mix-blend-mode: overlay;
+      background: linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0.9) 0%,
+        rgba(0, 0, 0, 0.5) 20%,
+        transparent 40%
+      );
+    }
+  </style>
+</head>
+<body>
+
+  <div id="preloader-overlay"></div>
+
+  <div class="viewport" id="viewport">
+    <div class="canvas-wrapper" id="canvasWrapper">
+      <div class="grid-container" id="gridContainer">
+        </div>
+    </div>
+  </div>
+
+  <div class="split-screen-container" id="splitScreenContainer">
+    <div class="fullscreen-overlay-bg" id="fullscreenBg">
+      <div class="zoom-target" id="zoomTarget"></div>
+    </div>
+  </div>
+
+  <div class="image-title-overlay" id="imageTitleOverlay">
+    <div class="image-slide-number" id="imageSlideNumber">
+      <span>01</span>
+    </div>
+    <div class="image-slide-title" id="imageSlideTitle">
+      <h1>Título de la foto</h1>
+    </div>
+    <div class="image-slide-description" id="imageSlideDescription">
+      </div>
+  </div>
+
+  <button class="close-button" id="closeButton">
+    <svg width="64" height="64" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M7.89873 16L6.35949 14.48L11.8278 9.08H0V6.92H11.8278L6.35949 1.52L7.89873 0L16 8L7.89873 16Z" fill="white" />
+    </svg>
+  </button>
+
+  <div class="page-vignette-container">
+    <div class="page-vignette-extreme"></div>
+  </div>
+
+  <script>
+    try {
+      gsap.registerPlugin(Draggable, Flip);
+    } catch(e) { console.log("Faltan plugins premium de GSAP, usando alternativas."); }
+
+    const customEase = typeof CustomEase !== "undefined" ? CustomEase.create("smooth", ".87,0,.13,1") : "power2.inOut";
+    const centerEase = typeof CustomEase !== "undefined" ? CustomEase.create("center", ".25,.46,.45,.94") : "power2.inOut";
+
+    class PreloaderManager {
+      constructor() {
+        this.overlay = null;
+        this.canvas = null;
+        this.ctx = null;
+        this.animationId = null;
+        this.startTime = null;
+        this.duration = 2000; 
+        this.createLoadingScreen();
+      }
+
+      createLoadingScreen() {
+        this.overlay = document.getElementById("preloader-overlay");
+        this.overlay.style.cssText = `
+          position: fixed;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
+          background: #000;
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          z-index: 100000;
+        `;
+
+        this.canvas = document.createElement("canvas");
+        this.canvas.width = 300;
+        this.canvas.height = 300;
+
+        this.ctx = this.canvas.getContext("2d");
+        this.overlay.appendChild(this.canvas);
+
+        this.startAnimation();
+      }
+
+      startAnimation() {
+        const centerX = this.canvas.width / 2;
+        const centerY = this.canvas.height / 2;
+        let time = 0;
+        let lastTime = 0;
+
+        const dotRings = [
+          { radius: 20, count: 8 },
+          { radius: 35, count: 12 },
+          { radius: 50, count: 16 },
+          { radius: 65, count: 20 },
+          { radius: 80, count: 24 }
+        ];
+
+        const colors = { primary: "#2C1B14", accent: "#A64B23" };
+        const hexToRgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+
+        const animate = (timestamp) => {
+          if (!this.startTime) this.startTime = timestamp;
+          if (!lastTime) lastTime = timestamp;
+          const deltaTime = timestamp - lastTime;
+          lastTime = timestamp;
+          time += deltaTime * 0.001;
+
+          this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+          this.ctx.beginPath();
+          this.ctx.arc(centerX, centerY, 3, 0, Math.PI * 2);
+          const rgb = hexToRgb(colors.primary);
+          this.ctx.fillStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.9)`;
+          this.ctx.fill();
+
+          dotRings.forEach((ring, ringIndex) => {
+            for (let i = 0; i < ring.count; i++) {
+              const angle = (i / ring.count) * Math.PI * 2;
+              const radiusPulse = Math.sin(time * 2 - ringIndex * 0.4) * 3;
+              const x = centerX + Math.cos(angle) * (ring.radius + radiusPulse);
+              const y = centerY + Math.sin(angle) * (ring.radius + radiusPulse);
+              const opacityWave = 0.4 + Math.sin(time * 2 - ringIndex * 0.4 + i * 0.2) * 0.6;
+              const isActive = Math.sin(time * 2 - ringIndex * 0.4 + i * 0.2) > 0.6;
+
+              this.ctx.beginPath();
+              this.ctx.moveTo(centerX, centerY);
+              this.ctx.lineTo(x, y);
+              this.ctx.lineWidth = 0.8;
+
+              if (isActive) {
+                const accentRgb = hexToRgb(colors.accent);
+                this.ctx.strokeStyle = `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, ${opacityWave * 0.7})`;
+              } else {
+                const primaryRgb = hexToRgb(colors.primary);
+                this.ctx.strokeStyle = `rgba(${primaryRgb[0]}, ${primaryRgb[1]}, ${primaryRgb[2]}, ${opacityWave * 0.5})`;
+              }
+              this.ctx.stroke();
+              this.ctx.beginPath();
+              this.ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+              if (isActive) {
+                const accentRgb = hexToRgb(colors.accent);
+                this.ctx.fillStyle = `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, ${opacityWave})`;
+              } else {
+                const primaryRgb = hexToRgb(colors.primary);
+                this.ctx.fillStyle = `rgba(${primaryRgb[0]}, ${primaryRgb[1]}, ${primaryRgb[2]}, ${opacityWave})`;
+              }
+              this.ctx.fill();
+            }
+          });
+
+          if (timestamp - this.startTime >= this.duration) {
+            this.complete();
+            return;
+          }
+          this.animationId = requestAnimationFrame(animate);
+        };
+        this.animationId = requestAnimationFrame(animate);
+      }
+
+      complete(onComplete) {
+        if (this.animationId) cancelAnimationFrame(this.animationId);
+        if (this.overlay) {
+          this.overlay.style.opacity = "0";
+          this.overlay.style.transition = "opacity 0.8s ease";
+          setTimeout(() => {
+            this.overlay?.remove();
+            if (onComplete) onComplete();
+          }, 800);
+        }
+      }
+    }
+
+    class FashionGallery {
+      constructor() {
+        this.viewport = document.getElementById("viewport");
+        this.canvasWrapper = document.getElementById("canvasWrapper");
+        this.gridContainer = document.getElementById("gridContainer");
+        this.splitScreenContainer = document.getElementById("splitScreenContainer");
+        this.imageTitleOverlay = document.getElementById("imageTitleOverlay");
+        this.closeButton = document.getElementById("closeButton");
+        
+        this.customEase = customEase;
+        this.centerEase = centerEase;
+        
+        this.config = {
+          itemSize: 320,
+          baseGap: 16,
+          rows: 3, 
+          cols: 3, 
+          currentZoom: 0.6,
+          currentGap: 32
+        };
+        this.zoomState = {
+          isActive: false,
+          selectedItem: null,
+          flipAnimation: null,
+          scalingOverlay: null
+        };
+        this.gridItems = [];
+        this.gridDimensions = {};
+        this.lastValidPosition = { x: 0, y: 0 };
+        this.draggable = null;
+        this.viewportObserver = null;
+        
+        this.initImageData();
+      }
+
+      initImageData() {
+        this.fashionImages = [];
+        for (let i = 1; i <= 9; i++) {
+          if (i === 3) {
+            this.fashionImages.push(`foto${i}.mp4`);
+          } else {
+            this.fashionImages.push(`foto${i}.jpeg`);
+          }
+        }
+
+        // ==========================================
+        // AQUÍ PUEDES EDITAR TUS TÍTULOS Y NOTITAS
+        // ==========================================
+        this.imageData = [
+          {
+            number: "01",
+            title: "Foto one epechial",
+            description: "Esta foto es muy epechial, por que?, porque parece keiko de esos tan chinos"
+          },
+          {
+            number: "02",
+            title: "Fotiño two",
+            description: "Eta foto es recontra epechial, foto de la mirada del asco, pdt: me quiso estafar."
+          },
+          {
+            number: "03",
+            title: "Video Especial",
+            description: "Me quiso estafar x2, yo pedi foto no gif"
+          },
+          {
+            number: "04",
+            title: "Foto four",
+            description: "No se que poner me quedi sin ideas xd, asi sisi, mientras escribo esto, el mono es mas guapo."
+          },
+          {
+            number: "05",
+            title: "Foto five",
+            description: "Me presume su jaibon de la cachina, yo lo vi en TEMU, pdt: tmr se me borro el splitTextIntoLines y casi se me borra todo xd."
+          },
+          {
+            number: "06",
+            title: "Foto six",
+            description: "No se porque le pongo en ingles el numero a la foto bueno, aqui parece que fuera asaltar a la farmacia, para mi que fuiste tu la de la noticia."
+          },
+          {
+            number: "07",
+            title: "Foto seven",
+            description: "Se cree la del sombrero de jorge el curioso, sa mochila lo sufre "
+          },
+          {
+            number: "08",
+            title: "Foto ocho",
+            description: "c epechial salio bien en esta foto, me gusto, pero mas me gusto el mono, oño"
+          },
+          {
+            number: "09",
+            title: "Ultima foto",
+            description: "Eta foto es epechial, porque si, tmr me quede sin ideas, bueno eso fue todo me estoy kgando de richa, agradesco a codepen por dejarme esta pagina gratis, pdt: se la robe"
+          }
+        ];
+      }
+
+      splitTextIntoLines(element, text) {
+        element.innerHTML = "";
+        const sentences = text.split(/(?<=[.!?])\s+/);
+        const lines = [];
+        const temp = document.createElement("div");
+        temp.style.cssText = `
+              position: absolute;
+              visibility: hidden;
+              width: ${element.offsetWidth}px;
+              font-family: 'PPNeueMontreal', sans-serif;
+              font-size: 16px;
+              font-weight: 300;
+              line-height: 1.4;
+            `;
+        document.body.appendChild(temp);
+        let currentLine = "";
+        sentences.forEach((sentence) => {
+          const words = sentence.split(" ");
+          words.forEach((word) => {
+            const testLine = currentLine ? `${currentLine} ${word}` : word;
+            temp.textContent = testLine;
+            if (temp.offsetWidth > element.offsetWidth && currentLine) {
+              lines.push(currentLine);
+              currentLine = word;
+            } else {
+              currentLine = testLine;
+            }
+          });
+        });
+        if (currentLine) lines.push(currentLine);
+        document.body.removeChild(temp);
+        lines.forEach((lineText) => {
+          const lineSpan = document.createElement("span");
+          lineSpan.className = "description-line";
+          lineSpan.textContent = lineText;
+          element.appendChild(lineSpan);
+        });
+        return element.querySelectorAll(".description-line");
+      }
+
+      updateTitleOverlay(imageIndex) {
+        const data = this.imageData[imageIndex % this.imageData.length];
+        const numberElement = document.querySelector("#imageSlideNumber span");
+        const titleElement = document.querySelector("#imageSlideTitle h1");
+        const descriptionElement = document.getElementById("imageSlideDescription");
+        if (numberElement && titleElement && descriptionElement) {
+          numberElement.textContent = data.number;
+          titleElement.textContent = data.title;
+          this.descriptionLines = this.splitTextIntoLines(
+            descriptionElement,
+            data.description
+          );
+        }
+      }
+
+      calculateGapForZoom(zoomLevel) {
+        if (zoomLevel >= 1.0) return 16;
+        else if (zoomLevel >= 0.6) return 32;
+        else return 64;
+      }
+
+      calculateGridDimensions(gap = this.config.currentGap) {
+        const totalWidth = this.config.cols * (this.config.itemSize + gap) - gap;
+        const totalHeight = this.config.rows * (this.config.itemSize + gap) - gap;
+        this.gridDimensions = {
+          width: totalWidth,
+          height: totalHeight,
+          scaledWidth: totalWidth * this.config.currentZoom,
+          scaledHeight: totalHeight * this.config.currentZoom,
+          gap: gap
+        };
+        return this.gridDimensions;
+      }
+
+      generateGridItems() {
+        this.config.currentGap = this.calculateGapForZoom(this.config.currentZoom);
+        this.calculateGridDimensions();
+        this.canvasWrapper.style.width = this.gridDimensions.width + "px";
+        this.canvasWrapper.style.height = this.gridDimensions.height + "px";
+        this.gridContainer.innerHTML = "";
+        this.gridItems = [];
+
+        let imageIndex = 0;
+        for (let row = 0; row < this.config.rows; row++) {
+          for (let col = 0; col < this.config.cols; col++) {
+            const item = document.createElement("div");
+            item.className = "grid-item";
+
+            const x = col * (this.config.itemSize + this.config.currentGap);
+            const y = row * (this.config.itemSize + this.config.currentGap);
+
+            item.style.left = `${x}px`;
+            item.style.top = `${y}px`;
+            item.style.opacity = "0";
+
+            const imageUrl = this.fashionImages[imageIndex % this.fashionImages.length];
+            const currentIndex = imageIndex;
+            imageIndex++;
+
+            let mediaElement;
+            if (imageUrl.endsWith(".mp4")) {
+              mediaElement = document.createElement("video");
+              mediaElement.src = imageUrl;
+              mediaElement.autoplay = true;
+              mediaElement.loop = true;
+              mediaElement.muted = true;
+              mediaElement.playsInline = true;
+            } else {
+              mediaElement = document.createElement("img");
+              mediaElement.src = imageUrl;
+            }
+
+            item.appendChild(mediaElement);
+            
+            const itemData = {
+              element: item,
+              img: mediaElement,
+              row: row,
+              col: col,
+              baseX: x,
+              baseY: y,
+              imageUrl: imageUrl,
+              index: currentIndex
+            };
+            
+            item.addEventListener("click", () => {
+              if (!this.zoomState.isActive) {
+                this.enterZoomMode(itemData);
+              }
+            });
+            
+            this.gridContainer.appendChild(item);
+            this.gridItems.push(itemData);
+          }
+        }
+      }
+
+      setupViewportObserver() {
+        if (this.viewportObserver) this.viewportObserver.disconnect();
+        this.viewportObserver = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (this.zoomState.selectedItem && entry.target === this.zoomState.selectedItem.element) return;
+              if (entry.isIntersecting) {
+                entry.target.classList.remove("out-of-view");
+                gsap.to(entry.target, { opacity: 1, duration: 0.6, ease: "power2.out" });
+              } else {
+                entry.target.classList.add("out-of-view");
+                gsap.to(entry.target, { opacity: 0.1, duration: 0.6, ease: "power2.out" });
+              }
+            });
+          },
+          { root: null, threshold: 0.15, rootMargin: "10%" }
+        );
+        this.gridItems.forEach((item) => {
+          this.viewportObserver.observe(item.element);
+        });
+      }
+
+      createScalingOverlay(sourceMedia) {
+        const overlay = document.createElement("div");
+        overlay.className = "scaling-image-overlay";
+        
+        let newMedia;
+        if (sourceMedia.tagName.toLowerCase() === 'video') {
+          newMedia = document.createElement("video");
+          newMedia.src = sourceMedia.src;
+          newMedia.autoplay = true;
+          newMedia.loop = true;
+          newMedia.muted = true;
+          newMedia.playsInline = true;
+          newMedia.currentTime = sourceMedia.currentTime; 
+        } else {
+          newMedia = document.createElement("img");
+          newMedia.src = sourceMedia.src;
+        }
+
+        overlay.appendChild(newMedia);
+        document.body.appendChild(overlay);
+        
+        const sourceRect = sourceMedia.getBoundingClientRect();
+        gsap.set(overlay, {
+          left: sourceRect.left,
+          top: sourceRect.top,
+          width: sourceRect.width,
+          height: sourceRect.height,
+          opacity: 1
+        });
+        return overlay;
+      }
+
+      enterZoomMode(selectedItemData) {
+        if (this.zoomState.isActive) return;
+        this.zoomState.isActive = true;
+        this.zoomState.selectedItem = selectedItemData;
+        
+        if (this.draggable) this.draggable.disable();
+        document.body.classList.add("zoom-mode");
+        
+        const splitContainer = this.splitScreenContainer;
+        const zoomTarget = document.getElementById("zoomTarget");
+        splitContainer.classList.add("active");
+        
+        gsap.to(splitContainer, { opacity: 1, duration: 1.2, ease: this.customEase });
+        
+        this.zoomState.scalingOverlay = this.createScalingOverlay(selectedItemData.img);
+        gsap.set(selectedItemData.img, { opacity: 0 });
+        
+        this.zoomState.flipAnimation = Flip.fit(
+          this.zoomState.scalingOverlay,
+          zoomTarget,
+          {
+            duration: 1.2,
+            ease: this.customEase,
+            absolute: true,
+            onComplete: () => {
+              this.updateTitleOverlay(selectedItemData.index);
+              const imageTitleOverlay = this.imageTitleOverlay;
+              
+              gsap.set("#imageSlideNumber span", { y: 20, opacity: 0 });
+              gsap.set("#imageSlideTitle h1", { y: 60, opacity: 0 });
+              gsap.set(this.descriptionLines, { y: 80, opacity: 0 });
+              
+              imageTitleOverlay.style.opacity = "1";
+              
+              gsap.to("#imageSlideNumber span", { duration: 0.8, y: 0, opacity: 1, ease: this.customEase, delay: 0.1 });
+              gsap.to("#imageSlideTitle h1", { duration: 0.8, y: 0, opacity: 1, ease: this.customEase, delay: 0.15 });
+              gsap.to(this.descriptionLines, { duration: 0.8, y: 0, opacity: 1, ease: this.customEase, delay: 0.2, stagger: 0.15 });
+            }
+          }
+        );
+        
+        gsap.fromTo(
+          this.closeButton,
+          { x: 40, opacity: 0 },
+          { x: 0, opacity: 1, duration: 0.6, ease: "power2.out", delay: 0.9 }
+        );
+        this.closeButton.classList.add("active");
+        
+        document.getElementById("fullscreenBg").addEventListener("click", this.handleSplitAreaClick.bind(this));
+        document.addEventListener("keydown", this.handleZoomKeys.bind(this));
+      }
+
+      handleSplitAreaClick(e) {
+        if (e.target === e.currentTarget) {
+          this.exitZoomMode();
+        }
+      }
+
+      exitZoomMode() {
+        if (!this.zoomState.isActive || !this.zoomState.selectedItem || !this.zoomState.scalingOverlay) return;
+        
+        document.removeEventListener("keydown", this.handleZoomKeys);
+        
+        const fullscreenBg = document.getElementById("fullscreenBg");
+        if (fullscreenBg) fullscreenBg.removeEventListener("click", this.handleSplitAreaClick);
+        
+        const splitContainer = this.splitScreenContainer;
+        const selectedElement = this.zoomState.selectedItem.element;
+        const selectedImg = this.zoomState.selectedItem.img;
+        
+        if (this.zoomState.flipAnimation) {
+          this.zoomState.flipAnimation.kill();
+        }
+        
+        const overlayElement = this.imageTitleOverlay;
+        gsap.to(overlayElement, { opacity: 0, duration: 0.3, ease: "power2.out" });
+        gsap.to("#imageSlideNumber span", { duration: 0.4, y: -20, opacity: 0, ease: "power2.out" });
+        gsap.to("#imageSlideTitle h1", { duration: 0.4, y: -60, opacity: 0, ease: "power2.out" });
+        if (this.descriptionLines) {
+          gsap.to(this.descriptionLines, { duration: 0.4, y: -80, opacity: 0, ease: "power2.out", stagger: -0.05 });
+        }
+
+        gsap.to(this.closeButton, {
+          duration: 0.3,
+          opacity: 0,
+          x: 40,
+          ease: "power2.in"
+        });
+        
+        splitContainer.classList.remove("active");
+        gsap.to(splitContainer, {
+          opacity: 0,
+          duration: 0.8,
+          ease: "power2.out"
+        });
+        
+        Flip.fit(this.zoomState.scalingOverlay, selectedElement, {
+          duration: 1.2,
+          ease: this.customEase,
+          absolute: true,
+          onComplete: () => {
+            gsap.set(selectedImg, { opacity: 1 });
+            if (this.zoomState.scalingOverlay) {
+              document.body.removeChild(this.zoomState.scalingOverlay);
+              this.zoomState.scalingOverlay = null;
+            }
+            splitContainer.classList.remove("active");
+            document.body.classList.remove("zoom-mode");
+            this.closeButton.classList.remove("active");
+            if (this.draggable) this.draggable.enable();
+            this.zoomState.isActive = false;
+            this.zoomState.selectedItem = null;
+            this.zoomState.flipAnimation = null;
+          }
+        });
+        
+        if (this.zoomState.scalingOverlay) {
+          gsap.to(this.zoomState.scalingOverlay, { opacity: 0.4, duration: 0.8, ease: "power2.out" });
+        }
+      }
+
+      handleZoomKeys(e) {
+        if (!this.zoomState.isActive) return;
+        if (e.key === "Escape") this.exitZoomMode();
+      }
+
+      calculateBounds() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const { scaledWidth, scaledHeight } = this.gridDimensions;
+        const marginX = this.config.currentGap * this.config.currentZoom;
+        const marginY = this.config.currentGap * this.config.currentZoom;
+        let minX, maxX, minY, maxY;
+        if (scaledWidth <= vw) {
+          const centerX = (vw - scaledWidth) / 2;
+          minX = maxX = centerX;
+        } else {
+          maxX = marginX;
+          minX = vw - scaledWidth - marginX;
+        }
+        if (scaledHeight <= vh) {
+          const centerY = (vh - scaledHeight) / 2;
+          minY = maxY = centerY;
+        } else {
+          maxY = marginY;
+          minY = vh - scaledHeight - marginY;
+        }
+        return { minX, maxX, minY, maxY };
+      }
+
+      initDraggable() {
+        if (this.draggable) this.draggable.kill();
+        this.calculateGridDimensions(this.config.currentGap);
+        const bounds = this.calculateBounds();
+        this.draggable = Draggable.create(this.canvasWrapper, {
+          type: "x,y",
+          bounds: bounds,
+          edgeResistance: 0.8,
+          inertia: false, 
+          onDragStart: () => {
+            document.body.classList.add("dragging");
+            this.lastValidPosition.x = this.draggable.x;
+            this.lastValidPosition.y = this.draggable.y;
+          },
+          onDrag: () => {
+            this.lastValidPosition.x = this.draggable.x;
+            this.lastValidPosition.y = this.draggable.y;
+          },
+          onDragEnd: () => {
+            document.body.classList.remove("dragging");
+          }
+        })[0];
+      }
+
+      handleMouseLeave() {
+        if (document.body.classList.contains("dragging")) {
+          document.body.classList.remove("dragging");
+          gsap.to(this.canvasWrapper, {
+            duration: 0.6,
+            x: this.lastValidPosition.x,
+            y: this.lastValidPosition.y,
+            ease: "power2.out"
+          });
+          if (this.draggable) this.draggable.endDrag();
+        }
+      }
+
+      playIntroAnimation() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const screenCenterX = vw / 2;
+        const screenCenterY = vh / 2;
+        const canvasStyle = getComputedStyle(this.canvasWrapper);
+        const canvasMatrix = new DOMMatrix(canvasStyle.transform);
+        const canvasX = canvasMatrix.m41;
+        const canvasY = canvasMatrix.m42;
+        const canvasScale = canvasMatrix.a;
+        const centerX = (screenCenterX - canvasX) / canvasScale - this.config.itemSize / 2;
+        const centerY = (screenCenterY - canvasY) / canvasScale - this.config.itemSize / 2;
+
+        this.gridItems.forEach((itemData, index) => {
+          const zIndex = this.gridItems.length - index;
+          gsap.set(itemData.element, { left: centerX, top: centerY, scale: 0.8, zIndex: zIndex, opacity: 0 });
+        });
+
+        gsap.to(
+          this.gridItems.map((item) => item.element),
+          {
+            duration: 0.2,
+            left: (index) => this.gridItems[index].baseX,
+            top: (index) => this.gridItems[index].baseY,
+            scale: 1,
+            opacity: 1,
+            ease: "power2.out",
+            stagger: { amount: 1.5, from: "start", grid: [this.config.rows, this.config.cols] },
+            onComplete: () => {
+              this.gridItems.forEach((itemData) => { gsap.set(itemData.element, { zIndex: 1 }); });
+            }
+          }
+        );
+      }
+
+      resetPosition() {
+        if (this.zoomState.isActive) {
+          this.exitZoomMode();
+          return;
+        }
+        this.calculateGridDimensions(this.config.currentGap);
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const { scaledWidth, scaledHeight } = this.gridDimensions;
+        const centerX = (vw - scaledWidth) / 2;
+        const centerY = (vh - scaledHeight) / 2;
+        gsap.to(this.canvasWrapper, {
+          duration: 1.0,
+          x: centerX,
+          y: centerY,
+          ease: this.centerEase,
+          onComplete: () => {
+            this.lastValidPosition.x = centerX;
+            this.lastValidPosition.y = centerY;
+            this.initDraggable();
+          }
+        });
+      }
+
+      init() {
+        this.config.currentGap = 32; 
+        this.generateGridItems();
+
+        gsap.set(this.viewport, { opacity: 0 });
+        gsap.set(this.canvasWrapper, { scale: this.config.currentZoom });
+        
+        this.calculateGridDimensions(this.config.currentGap);
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const { scaledWidth, scaledHeight } = this.gridDimensions;
+        const centerX = (vw - scaledWidth) / 2;
+        const centerY = (vh - scaledHeight) / 2;
+        
+        gsap.set(this.canvasWrapper, { x: centerX, y: centerY });
+        this.lastValidPosition.x = centerX;
+        this.lastValidPosition.y = centerY;
+
+        this.setupEventListeners();
+
+        gsap.to(this.viewport, {
+          duration: 0.6,
+          opacity: 1,
+          ease: "power2.inOut",
+          onComplete: () => {
+            this.playIntroAnimation();
+            setTimeout(() => {
+              this.initDraggable();
+              this.setupViewportObserver();
+            }, 1500);
+          }
+        });
+      }
+
+      setupEventListeners() {
+        window.addEventListener("resize", () => {
+          setTimeout(() => {
+            this.resetPosition();
+            this.initDraggable();
+          }, 100);
+        });
+        document.addEventListener("mouseleave", () => this.handleMouseLeave());
+        this.viewport.addEventListener("mouseleave", () => this.handleMouseLeave());
+        this.closeButton.addEventListener("click", () => this.exitZoomMode());
+        
+        document.addEventListener("keydown", (e) => {
+          if (this.zoomState.isActive && e.key === "Escape") {
+            this.exitZoomMode();
+          }
+        });
+      }
+    }
+
+    let gallery;
+    document.addEventListener("DOMContentLoaded", () => {
+      const preloader = new PreloaderManager();
+
+      setTimeout(() => {
+        preloader.complete(() => {
+          gallery = new FashionGallery();
+          gallery.init();
+        });
+      }, 2000); 
+    });
+  </script>
+</body>
+</html>
